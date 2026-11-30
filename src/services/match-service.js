@@ -342,6 +342,19 @@ const MatchService = {
     },
 
     /**
+     * Delete one specific event by its key (undo of a past action picked from the feed).
+     */
+    removeMatchEvent: async function (matchId, eventId) {
+        if (!FirebaseService.isReady() || !eventId) return false;
+        try {
+            return await FirebaseService.delete(`${APP_CONSTANTS.FIREBASE_REFS.MATCH_EVENTS}/${matchId}/${eventId}`);
+        } catch (error) {
+            Logger.error(`Error removing event ${eventId} for ${matchId}: ${error.message}`);
+            return false;
+        }
+    },
+
+    /**
      * One-time read of all events for a match, sorted by time
      */
     getMatchEvents: async function (matchId) {
@@ -364,7 +377,9 @@ const MatchService = {
         const path = `${APP_CONSTANTS.FIREBASE_REFS.MATCH_EVENTS}/${matchId}`;
         return FirebaseService.subscribe(
             path,
-            (data) => callback(Object.values(data || {}).sort((a, b) => a.ts - b.ts)),
+            (data) => callback(Object.entries(data || {})
+                .map(([id, e]) => Object.assign({ id }, e))
+                .sort((a, b) => a.ts - b.ts)),
             (error) => {
                 Logger.error(`Failed to load events for ${matchId}: ${error.message}`);
                 UIService.showMessage('Punteggio live non disponibile: accesso a matchEvents negato', 'error');
@@ -415,6 +430,8 @@ const MatchService = {
             error_receive: 0,
             error_set: 0,
             error_defense: 0,
+            error_spike_out: 0,
+            error_spike_net: 0,
             point_serve: 0,
             point_spike: 0,
             point_block: 0,

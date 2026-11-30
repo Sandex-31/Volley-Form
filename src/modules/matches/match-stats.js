@@ -145,6 +145,12 @@ const MatchStats = {
                 <td data-label="Defense Error" style="text-align: center; vertical-align: middle;">
                     ${this.createCounterHtml(player.id, 'error_defense')}
                 </td>
+                <td data-label="Spike Out" style="text-align: center; vertical-align: middle;">
+                    ${this.createCounterHtml(player.id, 'error_spike_out')}
+                </td>
+                <td data-label="Spike Net" style="text-align: center; vertical-align: middle;">
+                    ${this.createCounterHtml(player.id, 'error_spike_net')}
+                </td>
                 <td data-label="Tot Errors" style="text-align: center; border-right: 2px solid var(--border-strong); vertical-align: middle;">
                     <span id="total_errors-${player.id}" class="stats-value-compact" style="font-size: 15px; font-weight: 700; color: var(--danger);">0</span>
                 </td>
@@ -311,9 +317,29 @@ const MatchStats = {
     undoLast: function() {
         const last = this.matchEvents.filter(e => Number(e.set) === Number(this.viewSet)).pop();
         if (!last) return;
+        this.undoEvent(last);
+    },
+
+    /**
+     * Undo one specific past event picked from the live feed (after confirmation)
+     */
+    confirmUndoEvent: function(eventId) {
+        const ev = this.matchEvents.find(e => e.id === eventId);
+        if (!ev) return;
+        const p = ev.playerId ? PlayerService.getPlayersList().find(x => x.id === ev.playerId) : null;
+        const who = p ? ` di #${p.number ?? ''} ${p.name || ''}` : '';
+        if (!window.confirm(`Annullare "${this.liveLabel(ev.key)}"${who}?`)) return;
+        this.undoEvent(ev);
+    },
+
+    undoEvent: async function(ev) {
+        if (!this.currentMatchId || this.viewSet === 'all') return;
         this.haptic();
-        if (last.playerId) this.decrement(last.playerId, last.key);
-        else this.undoOppEvent();
+        if (ev.playerId) return this.decrement(ev.playerId, ev.key, ev.id);
+        const ok = await this.track(ev.id
+            ? MatchService.removeMatchEvent(this.currentMatchId, ev.id)
+            : MatchService.removeLastMatchEvent(this.currentMatchId, { set: this.viewSet, playerId: null }));
+        if (!ok) UIService.showMessage('Azione non annullata', 'error');
     },
 
     /**
@@ -342,7 +368,7 @@ const MatchStats = {
 
         const sectionTotals = {
             total_service: (stats.service_out || 0) + (stats.service_net || 0),
-            total_errors: (stats.foul || 0) + (stats.error_grave || 0) + (stats.error_block || 0) + (stats.error_receive || 0) + (stats.error_set || 0) + (stats.error_defense || 0),
+            total_errors: (stats.foul || 0) + (stats.error_grave || 0) + (stats.error_block || 0) + (stats.error_receive || 0) + (stats.error_set || 0) + (stats.error_defense || 0) + (stats.error_spike_out || 0) + (stats.error_spike_net || 0),
             total_points: (stats.point_serve || 0) + (stats.point_spike || 0) + (stats.point_block || 0) + (stats.point_lob || 0) + (stats.point_random || 0)
         };
         Object.keys(sectionTotals).forEach(key => {
@@ -438,7 +464,7 @@ const MatchStats = {
     /**
      * Decrement specific stat category for a player
      */
-    decrement: async function(playerId, statKey) {
+    decrement: async function(playerId, statKey, eventId) {
         if (!this.currentMatchId || !playerId) return;
         if (this.viewSet === 'all') {
             UIService.showMessage('Seleziona un set per modificare le statistiche', 'error');
@@ -467,7 +493,9 @@ const MatchStats = {
         }
         // Undo the matching timeline event (only while live tracking)
         if (this.eventsSubscriptionRef) {
-            writes.push(MatchService.removeLastMatchEvent(matchId, { set, playerId, key: statKey }));
+            writes.push(eventId
+                ? MatchService.removeMatchEvent(matchId, eventId)
+                : MatchService.removeLastMatchEvent(matchId, { set, playerId, key: statKey }));
         }
 
         this.updatePlayerRowUI(playerId, this.scopedStats(playerId));
@@ -558,12 +586,13 @@ const MatchStats = {
      */
     LIVE_ACTIONS: [
         { group: 'point', title: 'Punto nostro', items: [
-            ['point_spike', 'Attacco'], ['point_serve', 'Ace'], ['point_block', 'Muro'],
-            ['point_lob', 'Pallonetto'], ['point_random', 'Altro']
+            ['point_serve', 'Ace'], ['point_spike', 'Attacco'], ['point_lob', 'Pallonetto'],
+            ['point_block', 'Muro'], ['point_random', 'Altro']
         ] },
         { group: 'error', title: 'Errore nostro', items: [
             ['service_out', 'Battuta out'], ['service_net', 'Battuta in rete'], ['error_receive', 'Ricezione'],
-            ['error_set', 'Alzata'], ['error_defense', 'Difesa'], ['error_block', 'Muro'],
+            ['error_defense', 'Difesa'], ['error_set', 'Alzata'],
+            ['error_spike_out', 'Attacco fuori'], ['error_spike_net', 'Attacco in rete'], ['error_block', 'Muro'],
             ['foul', 'Fallo / invasione'], ['error_grave', 'Errore grave']
         ] },
         { group: 'neutral', title: 'Senza punto', items: [
@@ -737,16 +766,18 @@ const MatchStats = {
 
         const scoreAt = new Map(MatchService.scoreProgression(this.matchEvents, this.viewSet).map(st => [st.event, st]));
         const players = PlayerService.getPlayersList();
-        list.innerHTML = setEvents.slice(-8).reverse().map(e => {
+        list.innerHTML = setEvents.slice().reverse().map(e => {
             const team = MatchService.eventTeam(e.key) || 'none';
             const st = scoreAt.get(e);
             const p = e.playerId ? players.find(x => x.id === e.playerId) : null;
             const who = p ? `#${this.escapeHtml(String(p.number ?? ''))} ${this.escapeHtml(p.name || '')}` : (e.playerId ? 'Giocatore rimosso' : 'Avversario');
             return `
                 <li class="lc-feed-item" data-team="${team}">
-                    <span class="lc-feed-score">${st ? `${st.us}–${st.them}` : ''}</span>
-                    <span class="lc-feed-what">${this.liveLabel(e.key)}</span>
-                    <span class="lc-feed-who">${who}</span>
+                    <button type="button" class="lc-feed-btn" onclick="MatchStats.confirmUndoEvent('${this.escapeHtml(String(e.id || ''))}')" title="Tocca per annullare questa azione">
+                        <span class="lc-feed-score">${st ? `${st.us}–${st.them}` : ''}</span>
+                        <span class="lc-feed-what">${this.liveLabel(e.key)}</span>
+                        <span class="lc-feed-who">${who}</span>
+                    </button>
                 </li>`;
         }).join('');
     },

@@ -33,13 +33,15 @@ const MatchReport = {
         error_receive: 'Errore ricezione',
         error_set: 'Errore palleggio',
         error_defense: 'Errore difesa',
+        error_spike_out: 'Attacco fuori',
+        error_spike_net: 'Attacco in rete',
         serve_streak: 'Battuta in campo',
         opp_error: 'Errore avversario',
         opp_point: 'Vincente avversario'
     },
 
     POINT_KEYS: ['point_serve', 'point_spike', 'point_block', 'point_lob', 'point_random'],
-    ERROR_KEYS: ['service_out', 'service_net', 'foul', 'error_grave', 'error_block', 'error_receive', 'error_set', 'error_defense'],
+    ERROR_KEYS: ['service_out', 'service_net', 'foul', 'error_grave', 'error_block', 'error_receive', 'error_set', 'error_defense', 'error_spike_out', 'error_spike_net'],
 
     init: function () {
         if (!FirebaseService.isReady()) {

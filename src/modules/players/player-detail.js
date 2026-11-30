@@ -130,7 +130,7 @@ const PlayerDetailModule = {
             if (hasStats) {
                 matchesPlayed++;
                 totalPoints += (stats.point_serve + stats.point_spike + stats.point_block + stats.point_lob + stats.point_random);
-                totalErrors += (stats.error_grave + stats.error_block + stats.error_receive + stats.error_set + stats.error_defense + stats.foul);
+                totalErrors += (stats.error_grave + stats.error_block + stats.error_receive + stats.error_set + stats.error_defense + stats.foul + (stats.error_spike_out || 0) + (stats.error_spike_net || 0));
                 totalAces += stats.point_serve;
             }
         }
